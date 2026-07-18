@@ -1,0 +1,45 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+*.egg-info/
+dist/
+build/
+
+# Data (keep placeholders)
+data/movielens/*
+!data/movielens/.gitkeep
+data/amazon_books.json
+data/amazon_books.jsonl
+*.csv
+*.tsv
+*.dat
+
+# Models / outputs
+*.pt
+*.pth
+*.ckpt
+models/checkpoints/
+output/results/
+output/*.png
+!output/.gitkeep
+
+# Jupyter
+.ipynb_checkpoints/
+
+# IDEs / env
+.vscode/
+.idea/
+venv/
+env/
+ENV/
+.env
+
+# Logs / OS
+logs/
+*.log
+.DS_Store
+Thumbs.db
+.gitkeep_test

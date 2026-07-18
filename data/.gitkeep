@@ -1,0 +1,2 @@
+# Place MovieLens files here (ratings.csv / movies.csv or .dat for ml-1m)
+# Run: python scripts/download_movielens.py --dataset small

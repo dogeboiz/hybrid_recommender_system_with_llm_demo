@@ -1,0 +1,4 @@
+# Place Amazon Books reviews here as JSONL or JSON array
+# Expected fields per record: reviewerID, asin, overall, reviewText?, summary?
+# Then:
+#   python train/train_hybrid.py --dataset books --books_file ./data/amazon_books.jsonl
