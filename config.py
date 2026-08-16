@@ -53,6 +53,19 @@ EVALUATION_KS = [5, 10]
 # He et al. 2017: rank positive vs 100 random negatives (warm/all).
 # Cold-start: rank only within cold candidates.
 EVAL_NEG_SAMPLES = 100
+
+# SASRec sequential baseline (Kang & McAuley, ICDM 2018)
+SASREC_MAX_LEN = 50
+SASREC_HIDDEN = 64
+SASREC_LAYERS = 2
+SASREC_HEADS = 2
+
+# BERT4Rec sequential baseline (Sun et al., CIKM 2019)
+BERT4REC_MAX_LEN = 50
+BERT4REC_HIDDEN = 64
+BERT4REC_LAYERS = 2
+BERT4REC_HEADS = 2
+BERT4REC_MASK_PROB = 0.2
 OUTPUT_DIR = "./output"
 CHECKPOINT_DIR = "./models/checkpoints"
 RESULTS_DIR = "./output/results"

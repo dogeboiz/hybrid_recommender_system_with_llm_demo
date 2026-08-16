@@ -12,7 +12,7 @@
    Multi-negative BPR: **4** negatives / positive.
 5. RAG: FAISS retrieve → GPT-2 generate **chỉ khi** text ngắn + sạch + faithful; không thì **template grounded** (modes: `template` | `llm`). Không còn nối `hybrid` dump.
 
-Nguồn số: `output/results/defense_movielens.json`, `defense_movielens_1m.json`, `experiment_amazon_books.json`, `experiment_ablation_gate.json`, `rag_demo.json`, `cross_domain_metrics.json`.
+Nguồn số: `output/results/defense_movielens.json`, `defense_movielens_1m.json`, `experiment_amazon_books.json`, `experiment_ablation_gate.json`, `rag_demo.json`, `cross_domain_metrics.json`, `movielens_sasrec.json`, `movielens_1m_sasrec.json`, `movielens_bert4rec.json`, `movielens_1m_bert4rec.json`.
 
 
 ## Chapter 3 — công thức khớp code
@@ -41,6 +41,8 @@ Nguồn số: `output/results/defense_movielens.json`, `defense_movielens_1m.jso
 |-------|-------------:|-----------:|-------------:|-----------:|
 | MF | 0.337 | 0.563 | 0.019 | 0.146 |
 | **MF+Sem** | **0.389** | **0.669** | **0.202** | **0.638** |
+| BERT4Rec | 0.413 | 0.644 | 0.033 | 0.208 |
+| SASRec | 0.267 | 0.461 | 0.059 | 0.313 |
 | LightGCN | 0.283 | 0.485 | 0.027 | 0.212 |
 | LightGCN+Sem | 0.281 | 0.480 | 0.034 | 0.216 |
 | Semantic-only | — | — | 0.101 | 0.438 |
@@ -60,7 +62,9 @@ Nguồn số: `output/results/defense_movielens.json`, `defense_movielens_1m.jso
 | Model | warm NDCG@10 | warm HR@10 | cold NDCG@10 | cold HR@10 |
 |-------|-------------:|-----------:|-------------:|-----------:|
 | MF | 0.301 | 0.524 | 0.034 | 0.278 |
-| **MF+Sem** | **0.336** | **0.588** | **0.152** | **0.614** |
+| **MF+Sem** | 0.336 | 0.588 | **0.152** | **0.614** |
+| **BERT4Rec** | **0.559** | **0.785** | 0.034 | 0.223 |
+| SASRec | 0.349 | 0.535 | 0.043 | 0.281 |
 | LightGCN | 0.300 | 0.526 | 0.019 | 0.188 |
 | LightGCN+Sem | 0.306 | 0.542 | 0.147 | 0.568 |
 
@@ -80,18 +84,19 @@ Cuối train gated: \(\sigma(\alpha)\approx 0.43\). Production chọn **gated**;
 
 HR@10 ≈ 0.673, NDCG@10 ≈ 0.289 — case study semantic retrieval, **không** supervised CDR.
 
-### RAG qualitative
+### RAG qualitative + automatic metrics
 
-`rag_demo.json`: mode `template`, faithfulness ≈ 0.59–0.80, câu giải thích ngắn có liked titles + genres + evidence.
+`rag_demo.json` (5 users × top-5): mode `template`, mean lexical faithfulness ≈ **0.72**, ROUGE-L F1 ≈ **0.44**, BERTScore F1 ≈ **0.84**.  
+Script: `python scripts/eval_rag_demo.py --bertscore`.
 
 
 ## Narrative bảo vệ (1 phút)
 
-1. Hybrid **MF + semantic gate** là model chính.  
-2. Trên warm: không làm xấu CF (thậm chí tốt hơn nhờ 100-neg + gate).  
-3. Trên cold-start: nhảy vọt so với CF thuần (HR@10 ~0.64 vs ~0.15 trên ML-small).  
+1. Hybrid **MF + semantic gate** là model chính khi cần cold-start.  
+2. Trên warm: BERT4Rec rất mạnh (ML-1M HR@10 **0.785** > MF+Sem 0.588); trên ML-small MF+Sem vẫn nhỉnh (0.669 vs 0.644).  
+3. Trên cold-start: MF+Sem nhảy vọt so với CF thuần và sequential (ML-small ~0.64 vs SASRec/BERT4Rec ~0.21–0.31).  
 4. Ablation 80ep: cả gated và ungated >> MF; giữ gated vì kiểm soát \(\sigma(\alpha)\).  
-5. Demo UI CineBridge; RAG giải thích grounded (template sạch / LLM khi đủ faithful).
+5. Demo UI CineBridge; RAG grounded + ROUGE-L / BERTScore / faithfulness.
 
 
 ## Không được claim
