@@ -1,5 +1,16 @@
 # Thesis writing notes — kết quả chính thức (bảo vệ)
 
+## Cấu trúc luận văn sau góp ý hội đồng (Overleaf `main.tex`)
+
+1. Introduction  
+2. Literature review  
+3. Methodology — **cơ sở lý thuyết + ý nghĩa từng phép toán** (inner product, $W$, residual, $\sigma(\alpha)$, BPR, LightGCN $\tilde A$, cosine/FAISS, HR/NDCG)  
+4. **Datasets and preprocessing** — schema từng file, field, filter, text $t_i$, cold-start simulation, sparsity  
+5. Experiments — bảng ranking, ablation gate, RAG, cross-domain  
+6. Conclusion — RQ; **future work: semantic faithfulness trên MiniLM cosine (serving), BERTScore offline**
+
+Phụ lục thêm **Formula glossary**.
+
 ## Protocol đánh giá (PHẢI ghi rõ trong luận văn)
 
 1. **Warm / overall ranking:** leave-one-out + rank positive vs **100 negatives ngẫu nhiên** (He et al., WWW 2017).  
@@ -78,7 +89,9 @@ Nguồn: `experiment_ablation_gate.json` / `ablation_gate_80_summary.json`
 | MF+Sem (gated) | 0.389 | 0.669 | 0.202 | 0.638 |
 | MF+Sem (ungated) | 0.398 | 0.666 | 0.219 | 0.686 |
 
-Cuối train gated: \(\sigma(\alpha)\approx 0.43\). Production chọn **gated**; ungated = ablation.
+Cuối train gated: \(\sigma(\alpha)\approx 0.43\).
+
+**Lợi ích thực tế của learnable gate (khi ungated thắng cold):** không phải tối đa hóa cold HR. Ungated thắng cold vì \(\sigma(\alpha)=1\) bơm hết residual semantic — đúng kênh mà cold item sống. Gated vẫn là mặc định sản phẩm vì: (1) \(\sigma(\alpha)\) đọc/log được; (2) curriculum 0.18→0.43; (3) warm HR không kém; (4) nút giảm semantic khi text nhiễu; (5) baseline cho gate thích nghi sau này. Nếu tối ưu mỗi cột cold trên ML-small → ship ungated.
 
 ### Cross-domain (pseudo-label)
 
@@ -95,7 +108,7 @@ Script: `python scripts/eval_rag_demo.py --bertscore`.
 1. Hybrid **MF + semantic gate** là model chính khi cần cold-start.  
 2. Trên warm: BERT4Rec rất mạnh (ML-1M HR@10 **0.785** > MF+Sem 0.588); trên ML-small MF+Sem vẫn nhỉnh (0.669 vs 0.644).  
 3. Trên cold-start: MF+Sem nhảy vọt so với CF thuần và sequential (ML-small ~0.64 vs SASRec/BERT4Rec ~0.21–0.31).  
-4. Ablation 80ep: cả gated và ungated >> MF; giữ gated vì kiểm soát \(\sigma(\alpha)\).  
+4. Ablation 80ep: cả gated và ungated >> MF; ungated thắng cold HR; giữ gated vì kiểm soát \(\sigma(\alpha)\), không vì thắng mọi cột.  
 5. Demo UI CineBridge; RAG grounded + ROUGE-L / BERTScore / faithfulness.
 
 

@@ -195,6 +195,35 @@ class DemoEngine:
     def search_movies(self, query: str, limit: int = 40, genres: Optional[str] = None):
         return self.search_items(query, limit=limit, genres=genres)
 
+    def popular_items(
+        self, limit: int = 30, genres: Optional[str] = None
+    ) -> List[Tuple[int, str, str]]:
+        """Most-interacted items — used for the empty-search state of the picker."""
+        if getattr(self, "_pop_rank", None) is None:
+            counts: Dict[int, int] = {}
+            for items in self.model.user_item_history.values():
+                for i in items:
+                    counts[int(i)] = counts.get(int(i), 0) + 1
+            self._pop_rank: List[int] = [
+                i for i, _ in sorted(counts.items(), key=lambda kv: -kv[1])
+            ]
+            if not self._pop_rank:
+                self._pop_rank = sorted(self.catalog.keys())
+
+        gfilter = (genres or "").lower().strip()
+        out: List[Tuple[int, str, str]] = []
+        for iid in self._pop_rank:
+            info = self.catalog.get(iid)
+            if not info:
+                continue
+            gens = info.get("genres", "") or ""
+            if gfilter and gfilter not in gens.lower():
+                continue
+            out.append((iid, self.title(iid), gens or (info.get("snippet") or "")[:80]))
+            if len(out) >= limit:
+                break
+        return out
+
     def all_genres(self) -> List[str]:
         gens: set = set()
         for info in self.catalog.values():

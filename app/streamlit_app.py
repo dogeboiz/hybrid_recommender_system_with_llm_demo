@@ -4,6 +4,7 @@ Chạy: streamlit run app/streamlit_app.py
 """
 from __future__ import annotations
 
+import html
 import sys
 from pathlib import Path
 
@@ -85,12 +86,71 @@ st.markdown(
     background: linear-gradient(135deg, #c4924a, #a67c3d) !important;
     color: #1a120c !important; border: none !important; font-weight: 600 !important;
   }
+
+  /* ---- Picker: numbered step heading ---- */
+  .step-head {
+    display: flex; align-items: center; gap: 0.65rem;
+    font-family: "Fraunces", Georgia, serif;
+    font-size: 1.35rem; font-weight: 600; color: #f0d7b0;
+    margin: 0.4rem 0 0.9rem;
+  }
+  .step-num {
+    display: inline-flex; align-items: center; justify-content: center;
+    width: 1.75rem; height: 1.75rem; flex: none; border-radius: 50%;
+    background: linear-gradient(135deg, #c4924a, #a67c3d); color: #1a120c;
+    font-family: "Outfit", sans-serif; font-size: 0.95rem; font-weight: 700;
+  }
+
+  /* ---- Picker: one result row ---- */
+  .res-title { color: #f2ebe3; font-size: 0.97rem; font-weight: 500; line-height: 1.3; }
+  .res-sub { color: #9c8f81; font-size: 0.8rem; margin-top: 0.1rem; line-height: 1.3; }
+
+  /* ---- Picker: scrollable result panel ---- */
+  [class*="st-key-results_"] { border-color: #3a322c !important; border-radius: 12px !important; }
+  [class*="st-key-results_"] [data-testid="stVerticalBlock"] { gap: 0.4rem; }
+  [class*="st-key-results_"] .stButton > button {
+    width: 100%; min-height: 2.1rem; padding: 0.1rem 0 !important;
+    background: #2a231e !important; color: #e8dccf !important;
+    border: 1px solid #4a3f36 !important; font-size: 1rem !important;
+  }
+  [class*="st-key-results_"] .stButton > button:hover {
+    background: linear-gradient(135deg, #c4924a, #a67c3d) !important;
+    color: #1a120c !important; border-color: transparent !important;
+  }
+  [class*="st-key-results_"] .stButton > button:disabled {
+    background: #1b2a1f !important; color: #7cae85 !important;
+    border-color: #33513a !important; opacity: 1 !important;
+  }
+
+  /* ---- Picker: selected items as removable chips ---- */
+  [class*="st-key-chips_"] [data-testid="stVerticalBlock"] { gap: 0.35rem; }
+  [class*="st-key-chips_"] .stButton > button {
+    width: 100%; border-radius: 999px !important;
+    background: #2a231e !important; color: #e8dccf !important;
+    border: 1px solid #4a3f36 !important;
+    font-weight: 500 !important; font-size: 0.84rem !important;
+    padding: 0.3rem 0.7rem !important; min-height: 0 !important;
+  }
+  [class*="st-key-chips_"] .stButton > button:hover {
+    background: #30201e !important; color: #f0a9a2 !important;
+    border-color: #8c4b45 !important;
+  }
+  .picked-bar {
+    display: flex; align-items: baseline; gap: 0.5rem;
+    margin: 1.1rem 0 0.55rem;
+  }
+  .picked-count { color: #f0d7b0; font-weight: 600; font-size: 0.98rem; }
+  .picked-hint { color: #8c8075; font-size: 0.84rem; }
+  .picked-empty {
+    border: 1px dashed #3f372f; border-radius: 12px;
+    padding: 0.85rem 1rem; color: #8c8075; font-size: 0.9rem;
+  }
 </style>
 """,
     unsafe_allow_html=True,
 )
 
-APP_CACHE_VER = 5
+APP_CACHE_VER = 7
 
 
 @st.cache_resource(show_spinner="Đang tải model…")
@@ -115,6 +175,135 @@ def search_catalog(engine: DemoEngine, query: str, genre: str | None, limit: int
         return engine.search_items(query, limit=limit, genres=genre)
     except Exception:
         return engine.search_movies(query, limit=limit, genres=genre)
+
+
+def popular_catalog(engine: DemoEngine, genre: str | None, limit: int = 40):
+    """Popular items, with fallback if a stale cached engine is still in memory."""
+    fn = getattr(engine, "popular_items", None)
+    if callable(fn):
+        return fn(limit=limit, genres=genre)
+    return search_catalog(engine, "", genre, limit=limit)
+
+
+def esc(text: str) -> str:
+    """Escape user/catalog text before injecting into markdown HTML."""
+    return html.escape(str(text or ""))
+
+
+MAX_RESULTS = 40
+
+
+def render_picker(domain: str, engine: DemoEngine, liked_key: str) -> None:
+    """Step 1: search the catalog and build the liked-items list."""
+    noun = "sách" if domain == "book" else "phim"
+    placeholder = (
+        "Ví dụ: spiritual, mystery, lessons of life…"
+        if domain == "book"
+        else "Ví dụ: Inception, Matrix, comedy…"
+    )
+    liked: dict = st.session_state[liked_key]
+
+    st.markdown(
+        f'<div class="step-head"><span class="step-num">1</span>'
+        f"<span>Chọn {noun} bạn thích</span></div>",
+        unsafe_allow_html=True,
+    )
+
+    genre_opts = ["Tất cả"] + genres_from_catalog(getattr(engine, "catalog", {}))
+    if len(genre_opts) > 1:
+        c1, c2 = st.columns([2.3, 1])
+        with c1:
+            query = st.text_input(
+                "Tìm kiếm", placeholder=placeholder, key=f"q_{domain}"
+            )
+        with c2:
+            genre = st.selectbox("Thể loại", genre_opts, key=f"g_{domain}")
+    else:
+        query = st.text_input("Tìm kiếm", placeholder=placeholder, key=f"q_{domain}")
+        genre = "Tất cả"
+
+    gfilter = None if genre == "Tất cả" else genre
+    q = (query or "").strip()
+
+    if q:
+        results = search_catalog(engine, q, gfilter, limit=MAX_RESULTS)
+        caption = f"{len(results)} {noun} khớp tìm kiếm"
+        empty = f"Không tìm thấy {noun} nào khớp “{q}”. Thử từ khóa khác hoặc bỏ lọc thể loại."
+    else:
+        results = popular_catalog(engine, gfilter, limit=MAX_RESULTS)
+        caption = f"{len(results)} {noun} được xem nhiều nhất"
+        empty = f"Không có {noun} nào thuộc thể loại này."
+
+    if not results:
+        st.info(empty)
+    else:
+        n_more = " (cuộn để xem thêm)" if len(results) >= MAX_RESULTS else ""
+        st.caption(f"{caption} · nhấn **+** để thêm vào danh sách{n_more}")
+        with st.container(height=310, border=True, key=f"results_{domain}"):
+            for iid, title, subtitle in results:
+                sub = (subtitle or "").replace("|", " · ")
+                row_l, row_r = st.columns([0.87, 0.13], vertical_alignment="center")
+                with row_l:
+                    st.markdown(
+                        f'<div class="res-title">{esc(title)}</div>'
+                        f'<div class="res-sub">{esc(sub[:90])}</div>',
+                        unsafe_allow_html=True,
+                    )
+                with row_r:
+                    if iid in liked:
+                        st.button(
+                            "✓", key=f"has_{domain}_{iid}", disabled=True,
+                            help="Đã có trong danh sách",
+                        )
+                    elif st.button(
+                        "＋", key=f"add_{domain}_{iid}", help=f"Thêm “{title}”"
+                    ):
+                        liked[iid] = engine.title(iid)
+                        st.rerun()
+
+    if liked:
+        bar_l, bar_r = st.columns([0.72, 0.28], vertical_alignment="bottom")
+        with bar_l:
+            st.markdown(
+                f'<div class="picked-bar"><span class="picked-count">'
+                f"Đã chọn {len(liked)} {noun}</span>"
+                f'<span class="picked-hint">nhấn ✕ để bỏ</span></div>',
+                unsafe_allow_html=True,
+            )
+        with bar_r:
+            if st.button(
+                "Xóa hết", key=f"clear_{domain}", use_container_width=True
+            ):
+                st.session_state[liked_key] = {}
+                st.rerun()
+
+        with st.container(key=f"chips_{domain}"):
+            items = list(liked.items())
+            per_row = 3
+            for start in range(0, len(items), per_row):
+                row = items[start : start + per_row]
+                cols = st.columns(per_row)
+                for col, (iid, title) in zip(cols, row):
+                    short = title if len(title) <= 26 else title[:25] + "…"
+                    with col:
+                        if st.button(
+                            f"{short}  ✕",
+                            key=f"rm_{domain}_{iid}",
+                            help=f"Bỏ “{title}”",
+                        ):
+                            liked.pop(iid, None)
+                            st.rerun()
+    else:
+        st.markdown(
+            f'<div class="picked-bar"><span class="picked-count">'
+            f"Chưa chọn {noun} nào</span></div>",
+            unsafe_allow_html=True,
+        )
+        st.markdown(
+            f'<div class="picked-empty">Thêm ít nhất một {noun} ở trên để nhận '
+            f"gợi ý cá nhân hóa.</div>",
+            unsafe_allow_html=True,
+        )
 
 
 def render_rec_cards(recs, domain: str):
@@ -164,72 +353,23 @@ def render_rec_cards(recs, domain: str):
 def domain_panel(domain: str, engine: DemoEngine, liked_key: str, label: str):
     """Shared UX for movies or books."""
     noun = "sách" if domain == "book" else "phim"
-    placeholder = (
-        "Ví dụ: spiritual, mystery, lessons of life…"
-        if domain == "book"
-        else "Ví dụ: Inception, Matrix, comedy…"
-    )
 
     if liked_key not in st.session_state:
         st.session_state[liked_key] = {}
 
-    st.subheader(f"1. Tìm và chọn {noun} bạn thích")
-    c1, c2 = st.columns([2.2, 1])
-    with c1:
-        query = st.text_input(
-            f"search_{domain}",
-            placeholder=placeholder,
-            label_visibility="collapsed",
-        )
-    with c2:
-        genre_opts = ["Tất cả"] + genres_from_catalog(getattr(engine, "catalog", {}))
-        if domain == "book" and len(genre_opts) <= 1:
-            # Books catalog often has empty genres — hide useless filter
-            genre = "Tất cả"
-            st.caption(f"{engine.meta.get('n_items', '?')} {noun}")
-        else:
-            genre = st.selectbox(
-                f"genre_{domain}", genre_opts, label_visibility="collapsed"
-            )
-
-    gfilter = None if genre == "Tất cả" else genre
-    results = search_catalog(engine, query, gfilter, limit=25)
-
-    if results:
-        options = {
-            f"{t}  —  {(s or '')[:60]}": i for i, t, s in results
-        }
-        picked = st.multiselect(
-            f"Chọn {noun} để thêm vào yêu thích",
-            list(options.keys()),
-            key=f"pick_{domain}",
-            placeholder=f"Chọn một hoặc nhiều {noun}…",
-        )
-        if st.button(f"Thêm vào {noun} tôi thích", key=f"add_{domain}"):
-            for lab in picked:
-                iid = options[lab]
-                st.session_state[liked_key][iid] = engine.title(iid)
-            st.success(f"Đã có {len(st.session_state[liked_key])} {noun} trong danh sách.")
-    else:
-        st.info(f"Không tìm thấy {noun}. Thử từ khóa khác.")
-
-    st.subheader(f"2. {label} đã chọn")
-    n_show = st.select_slider(
-        f"Số gợi ý ({noun})", options=[5, 8, 10, 15], value=10, key=f"n_{domain}"
-    )
-
+    render_picker(domain, engine, liked_key)
     liked = st.session_state[liked_key]
-    if not liked:
-        st.caption(f"Chưa có {noun} nào — hãy tìm và thêm ở bước trên.")
-    else:
-        chips = " ".join(f'<span class="chip">{t}</span>' for t in liked.values())
-        st.markdown(chips, unsafe_allow_html=True)
-        if st.button(f"Xóa hết lựa chọn {noun}", key=f"clear_{domain}"):
-            st.session_state[liked_key] = {}
-            st.rerun()
 
     st.divider()
-    st.subheader(f"3. Gợi ý {noun}")
+    st.markdown(
+        f'<div class="step-head"><span class="step-num">2</span>'
+        f"<span>Nhận gợi ý {noun}</span></div>",
+        unsafe_allow_html=True,
+    )
+
+    n_show = st.select_slider(
+        "Số lượng gợi ý", options=[5, 8, 10, 15], value=10, key=f"n_{domain}"
+    )
 
     modes = [
         f"Theo {noun} tôi thích (khuyến nghị)",
@@ -248,39 +388,39 @@ def domain_panel(domain: str, engine: DemoEngine, liked_key: str, label: str):
     )
 
     if mode.startswith("Theo ") and "thích" in mode:
+        if not liked:
+            st.caption(f"Hãy chọn ít nhất 1 {noun} ở bước 1 để bật nút gợi ý.")
         if st.button(
             f"Nhận gợi ý {noun}",
             type="primary",
             use_container_width=True,
+            disabled=not liked,
             key=f"rec_{domain}",
         ):
-            if len(liked) < 1:
-                st.warning(f"Hãy chọn ít nhất 1 {noun} bạn thích trước.")
-            else:
-                seed_ids = list(liked.keys())
-                with st.spinner(f"Đang tìm {noun} phù hợp…"):
-                    recs = engine.recommend_cold_start(seed_ids, top_k=n_show)
-                    liked_sum = [engine.title(i) for i in seed_ids[:5]]
-                    for r in recs:
-                        try:
-                            out = engine.model.explanation_gen.generate_explanation(
-                                user_id=0,
-                                item_id=r["item_id"],
-                                rating_score=float(r["score"]),
-                                item_type=engine.item_type,
-                                liked_summaries=liked_sum,
+            seed_ids = list(liked.keys())
+            with st.spinner(f"Đang tìm {noun} phù hợp…"):
+                recs = engine.recommend_cold_start(seed_ids, top_k=n_show)
+                liked_sum = [engine.title(i) for i in seed_ids[:5]]
+                for r in recs:
+                    try:
+                        out = engine.model.explanation_gen.generate_explanation(
+                            user_id=0,
+                            item_id=r["item_id"],
+                            rating_score=float(r["score"]),
+                            item_type=engine.item_type,
+                            liked_summaries=liked_sum,
+                        )
+                        if isinstance(out, dict):
+                            r["explanation"] = out.get(
+                                "explanation", r.get("explanation")
                             )
-                            if isinstance(out, dict):
-                                r["explanation"] = out.get(
-                                    "explanation", r.get("explanation")
-                                )
-                                r["evidence"] = out.get("evidence", [])
-                                r["faithfulness"] = out.get("faithfulness")
-                                r["generation_mode"] = out.get("generation_mode")
-                        except Exception:
-                            pass
-                st.markdown(f"**Gợi ý dựa trên {len(seed_ids)} {noun} bạn thích**")
-                render_rec_cards(recs, domain)
+                            r["evidence"] = out.get("evidence", [])
+                            r["faithfulness"] = out.get("faithfulness")
+                            r["generation_mode"] = out.get("generation_mode")
+                    except Exception:
+                        pass
+            st.markdown(f"**Gợi ý dựa trên {len(seed_ids)} {noun} bạn thích**")
+            render_rec_cards(recs, domain)
 
     elif mode.startswith("Theo tài khoản"):
         users = engine.user_ids()
@@ -385,9 +525,15 @@ def main():
         st.caption(f"Phim: `{movie_ckpt.name if movie_ckpt else '—'}`")
         st.caption(f"Sách: `{book_ckpt.name if book_ckpt else '—'}`")
 
-    tab_movie, tab_book = st.tabs(["🎬 Phim", "📚 Sách"])
+    domain_label = st.radio(
+        "Chọn mục",
+        ["🎬 Phim", "📚 Sách"],
+        horizontal=True,
+        key="active_domain",
+        label_visibility="collapsed",
+    )
 
-    with tab_movie:
+    if domain_label.endswith("Phim"):
         if not movie_ckpt:
             st.error("Không tìm thấy checkpoint phim (movies_* / movielens_*).")
         else:
@@ -396,8 +542,7 @@ def main():
                 domain_panel("movie", engine, "liked_movies", "Phim")
             except Exception as e:
                 st.error(f"Lỗi tải model phim: {e}")
-
-    with tab_book:
+    else:
         if not book_ckpt:
             st.error(
                 "Không tìm thấy checkpoint sách. "
